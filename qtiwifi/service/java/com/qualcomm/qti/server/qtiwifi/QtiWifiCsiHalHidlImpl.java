@@ -40,6 +40,7 @@ import vendor.qti.hardware.wifi.wificfr.V1_0.IWificfrDataCallback;
 import vendor.qti.hardware.wifi.wificfr.V1_0.CaptureStatus;
 import vendor.qti.hardware.wifi.wificfr.V1_0.CaptureStatusCode;
 
+import com.qualcomm.qti.qtiwifi.CsiCaptureState;
 import com.qualcomm.qti.qtiwifi.ICsiCallback;
 
 public class QtiWifiCsiHalHidlImpl implements IQtiWifiCsiHal {
@@ -509,6 +510,13 @@ public class QtiWifiCsiHalHidlImpl implements IQtiWifiCsiHal {
            handleRemoteException(e, methodStr);
            return;
        }
+    }
+
+    public CsiCaptureState queryCsiCaptureState() {
+        Log.w(TAG, "queryCsiCaptureState not supported in HIDL");
+        CsiCaptureState result = new CsiCaptureState();
+        result.state = CsiCaptureState.STATE_UNKNOWN;
+        return result;
     }
 
     public void stopCsi() {

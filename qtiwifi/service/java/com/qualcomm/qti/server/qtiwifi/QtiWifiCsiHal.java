@@ -97,6 +97,14 @@ public class QtiWifiCsiHal {
         mQtiWifiCsiHal.startCsi();
     }
 
+    public com.qualcomm.qti.qtiwifi.CsiCaptureState queryCsiCaptureState() {
+        if (mQtiWifiCsiHal == null) {
+            Log.e(TAG, "Internal IQtiWifiCsiHal instance does not exist.");
+            return new com.qualcomm.qti.qtiwifi.CsiCaptureState();
+        }
+        return mQtiWifiCsiHal.queryCsiCaptureState();
+    }
+
     public void stopCsi() {
         if (mQtiWifiCsiHal == null) {
             Log.e(TAG, "Internal IQtiWifiCsiHal instance does not exist.");

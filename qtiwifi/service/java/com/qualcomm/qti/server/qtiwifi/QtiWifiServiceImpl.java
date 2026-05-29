@@ -63,6 +63,7 @@ import com.qualcomm.qti.qtiwifi.IQtiWifiManager;
 import com.qualcomm.qti.qtiwifi.IVendorEventCallback;
 import com.qualcomm.qti.qtiwifi.ThermalData;
 import com.qualcomm.qti.qtiwifi.CsiConfiguration;
+import com.qualcomm.qti.qtiwifi.CsiCaptureState;
 import vendor.qti.hardware.wifi.supplicant.ISupplicantVendor;
 import android.content.pm.PackageManager;
 import com.qualcomm.qti.server.qtiwifi.util.GeneralUtil;
@@ -283,7 +284,7 @@ public final class QtiWifiServiceImpl extends IQtiWifiManager.Stub {
 
     public void checkAndInitCfrHal() {
         Log.i(TAG, "checkAndInitCfrHal");
-        mQtiWifiCsiHal.initialize();
+        boolean ok = mQtiWifiCsiHal.initialize();
     }
 
     public void checkAndInitSupplicantStaIfaceHal() {
@@ -522,6 +523,17 @@ public final class QtiWifiServiceImpl extends IQtiWifiManager.Stub {
         enforceAccessPermission();
         Log.i(TAG, "getCsiConfiguration: returning " + (mLastCsiConfiguration != null ? "saved config" : "null"));
         return mLastCsiConfiguration;
+    }
+
+    /**
+     * Queries the current status of the CSI capture service.
+     */
+    @Override
+    public CsiCaptureState queryCsiCaptureState() {
+        enforceQtiWifiPermission();
+        enforceAccessPermission();
+        Log.i(TAG, "queryCsiCaptureState");
+        return mQtiWifiThreadRunner.call(() -> mQtiWifiCsiHal.queryCsiCaptureState(), null);
     }
 
     private void enforceAccessPermission() {

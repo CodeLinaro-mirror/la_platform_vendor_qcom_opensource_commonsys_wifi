@@ -9,6 +9,7 @@ import vendor.qti.hardware.wifi.wificfr.IWificfr;
 import vendor.qti.hardware.wifi.wificfr.CaptureStatusCode;
 import vendor.qti.hardware.wifi.wificfr.CaptureStatus;
 import vendor.qti.hardware.wifi.wificfr.IWificfrDataCallback;
+import com.qualcomm.qti.qtiwifi.CsiCaptureState;
 import com.qualcomm.qti.qtiwifi.ICsiCallback;
 import android.os.IBinder;
 import android.os.IBinder.DeathRecipient;
@@ -374,6 +375,57 @@ public class QtiWifiCsiHalAidlImpl implements IQtiWifiCsiHal {
        } catch (ServiceSpecificException e) {
            handleServiceSpecificException(e, methodStr);
        }
+    }
+
+    /**
+     * queryCsiCaptureState() - Synchronously query the current CSI monitoring state.
+     *
+     * Mirrors the {@code queryMonitoringState()} inspector call in the cfrtool
+     * layer.  Maps the HAL {@code isRunning} boolean to the four-state model
+     * defined in {@link CsiCaptureState}:
+     *
+     *   HAL result                  SDK state
+     *   ─────────────────────────── ──────────────────────────────────────
+     *   mIWificfr == null           STATE_UNKNOWN  (HAL not available)
+     *   HAL returns null            STATE_UNKNOWN  (indeterminate)
+     *   halState.running == true    STATE_RUNNING  (capture active)
+     *   halState.running == false   STATE_STOPPED  (capture not active)
+     *   RemoteException             STATE_UNKNOWN  (communication error)
+     *
+     * Note: STATE_FAILED is not directly reported by the current HAL parcelable
+     * (which only carries {@code isRunning}).  It will be set by the async
+     * error path (onCsiStopped) in a future extension.
+     *
+     * @return A {@link CsiCaptureState} with
+     *         {@code state} set to one of the STATE_* constants.  Never null.
+     */
+    public CsiCaptureState queryCsiCaptureState() {
+        CsiCaptureState result = new CsiCaptureState();
+
+        synchronized (mLock) {
+            if (mIWificfr == null) {
+                Log.e(TAG, "queryCsiCaptureState: IWificfr is null");
+                result.state = CsiCaptureState.STATE_UNKNOWN;
+                return result;
+            }
+            try {
+                int halState = mIWificfr.queryCsiCaptureState();
+                if (halState == vendor.qti.hardware.wifi.wificfr.CsiCaptureState.RUNNING) {
+                    result.state = CsiCaptureState.STATE_RUNNING;
+                } else if (halState == vendor.qti.hardware.wifi.wificfr.CsiCaptureState.STOPPED) {
+                    result.state = CsiCaptureState.STATE_STOPPED;
+                } else if (halState == vendor.qti.hardware.wifi.wificfr.CsiCaptureState.FAILED) {
+                    result.state = CsiCaptureState.STATE_FAILED;
+                } else {
+                    result.state = CsiCaptureState.STATE_UNKNOWN;
+                }
+            } catch (RemoteException e) {
+                Log.e(TAG, "queryCsiCaptureState failed", e);
+                result.state = CsiCaptureState.STATE_UNKNOWN;
+            }
+        }
+        Log.d(TAG, "queryCsiCaptureState: " + result);
+        return result;
     }
 
     public void stopCsi() {

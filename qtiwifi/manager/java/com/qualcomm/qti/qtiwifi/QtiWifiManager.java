@@ -564,6 +564,24 @@ public class QtiWifiManager {
     }
 
     /**
+     * Synchronously queries the current CSI capture state.
+     *
+     * @return A {@link CsiCaptureState} snapshot with {@code state} set to one
+     *         of the {@code STATE_*} constants.  Returns a {@link CsiCaptureState}
+     *         with {@link CsiCaptureState#STATE_UNKNOWN} if the qtiwifi service
+     *         is unavailable.  Never null.
+     */
+    public CsiCaptureState queryCsiCaptureState() {
+        Log.v(TAG, "queryCsiCaptureState");
+        try {
+            return mService.queryCsiCaptureState();
+        } catch (RemoteException e) {
+            Log.e(TAG, "queryCsiCaptureState: " + e);
+            return new CsiCaptureState();   // STATE_UNKNOWN — never null
+        }
+    }
+
+    /**
      * API to register for CSI callbacks and start CSI data collection.
      * CsiCallback is used by caller to receive updates about CSI events.
      * Optional Handler to be used for callbacks.

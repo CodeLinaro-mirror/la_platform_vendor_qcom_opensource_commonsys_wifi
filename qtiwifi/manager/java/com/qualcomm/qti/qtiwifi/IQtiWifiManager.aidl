@@ -8,6 +8,7 @@ import com.qualcomm.qti.qtiwifi.ThermalData;
 import com.qualcomm.qti.qtiwifi.IVendorEventCallback;
 import com.qualcomm.qti.qtiwifi.IQtiInterfaceCallback;
 import com.qualcomm.qti.qtiwifi.CsiConfiguration;
+import com.qualcomm.qti.qtiwifi.CsiCaptureState;
 
 interface IQtiWifiManager
 {
@@ -28,5 +29,6 @@ interface IQtiWifiManager
     void unregisterCallback(int callbackIdentifier);
     void setCsiConfiguration(in CsiConfiguration config);
     CsiConfiguration getCsiConfiguration();
+    CsiCaptureState queryCsiCaptureState();
 
 }

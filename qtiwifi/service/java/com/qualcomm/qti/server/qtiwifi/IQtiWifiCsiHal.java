@@ -46,6 +46,11 @@ interface IQtiWifiCsiHal {
     void startCsi();
 
     /**
+     * Queries the current status of the CSI capture service.
+     */
+    com.qualcomm.qti.qtiwifi.CsiCaptureState queryCsiCaptureState();
+
+    /**
      * API to stop CSI data collection.
      */
     void stopCsi();
