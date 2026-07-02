@@ -5,7 +5,6 @@
 
 package com.qualcomm.qti.server.qtiwifi;
 import android.annotation.NonNull;
-import android.os.Binder;
 import android.os.IBinder;
 
 import com.qualcomm.qti.qtiwifi.ICsiCallback;
@@ -41,9 +40,11 @@ interface IQtiWifiCsiHal {
     void unregisterCsiCallback(int callbackIdentifier);
 
     /**
-     * API to start CSI data collection.
+     * API to start CSI data collection (legacy path).
+     *
+     * @return true if CSI capture started successfully, false otherwise.
      */
-    void startCsi();
+    boolean startCsi();
 
     /**
      * Queries the current status of the CSI capture service.
@@ -52,6 +53,39 @@ interface IQtiWifiCsiHal {
 
     /**
      * API to stop CSI data collection.
+     *
+     * @return true if CSI capture stopped successfully, false otherwise.
      */
-    void stopCsi();
+    boolean stopCsi();
+
+    /**
+     * Returns the AIDL interface version of the underlying cfrtool HAL, or
+     * {@code -1} if the HAL is HIDL-based or the version cannot be determined.
+     *
+     * <p>Used by callers to decide whether CSI_MONITORING config/control
+     * commands should be routed through cfrtool (version >= 3) or through
+     * wpa_supplicant (version < 3 or HIDL).
+     */
+    int getAidlVersion();
+
+    /**
+     * Sends a CSI_MONITORING command string to cfrtool via the AIDL v3
+     * {@code csiMonitoringCommand()} HAL method.
+     *
+     * <p>The {@code vendorConfigString} is forwarded verbatim inside a
+     * {@code CsiCaptureConfig} parcelable.  Three sub-command forms are accepted:
+     * <ul>
+     *   <li>{@code "config <mode> <chanspec> ..."} — stores configuration.</li>
+     *   <li>{@code "control start <delaySec>"} — starts capture.</li>
+     *   <li>{@code "control stop <delaySec>"} — stops capture.</li>
+     * </ul>
+     *
+     * <p>Only meaningful when {@code getAidlVersion() >= 3}; HIDL implementations
+     * return {@code false} immediately.
+     *
+     * @param vendorConfigString The sub-command string (without the
+     *                           {@code "CSI_MONITORING "} prefix).
+     * @return true on success, false otherwise.
+     */
+    boolean sendCsiMonitoringCommand(@NonNull String vendorConfigString);
 }

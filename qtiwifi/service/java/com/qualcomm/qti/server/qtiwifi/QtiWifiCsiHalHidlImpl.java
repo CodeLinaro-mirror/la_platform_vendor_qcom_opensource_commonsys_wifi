@@ -496,19 +496,21 @@ public class QtiWifiCsiHalHidlImpl implements IQtiWifiCsiHal {
         mRegisteredCsiCallbacks.remove(callbackIdentifier);
     }
 
-    public void startCsi() {
+    public boolean startCsi() {
        Log.i(TAG, "startCsi Called");
        final String methodStr = "startCsi";
        try {
            if (!registerEventCallback()) {
                Log.e(TAG, "CFR tool is not running, make sure its running");
+               return false;
            } else {
                mIWifiCfr.csiCaptureStart();
                Log.i(TAG, "csiCaptureStart invoked through hidl client");
+               return true;
            }
        } catch (RemoteException e) {
            handleRemoteException(e, methodStr);
-           return;
+           return false;
        }
     }
 
@@ -519,20 +521,39 @@ public class QtiWifiCsiHalHidlImpl implements IQtiWifiCsiHal {
         return result;
     }
 
-    public void stopCsi() {
+    public boolean stopCsi() {
        Log.i(TAG, "stopCsi Called");
        final String methodStr = "stopCsi";
        try {
            if (!unregisterEventCallback()) {
                Log.e(TAG, "CFR tool is not running, make sure its running");
+               return false;
            } else {
                mIWifiCfr.csiCaptureStop();
                Log.i(TAG, "csiCaptureStop invoked through hidl client");
+               return true;
            }
        } catch (RemoteException e) {
            handleRemoteException(e, methodStr);
-           return;
+           return false;
        }
+    }
+
+    /**
+     * HIDL does not support AIDL versioning — always returns -1.
+     */
+    public int getAidlVersion() {
+        Log.w(TAG, "getAidlVersion: not supported in HIDL, returning -1");
+        return -1;
+    }
+
+    /**
+     * HIDL does not support csiMonitoringCommand — always returns false.
+     * Callers should fall back to wpa_supplicant for this operation.
+     */
+    public boolean sendCsiMonitoringCommand(String vendorConfigString) {
+        Log.w(TAG, "sendCsiMonitoringCommand: not supported in HIDL");
+        return false;
     }
 
 }

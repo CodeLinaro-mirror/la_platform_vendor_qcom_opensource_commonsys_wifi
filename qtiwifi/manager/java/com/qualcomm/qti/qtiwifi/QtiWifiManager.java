@@ -437,8 +437,7 @@ public class QtiWifiManager {
         Log.v(TAG, "scheduleCsiStart: " + delaySeconds);
         registerCsiCallback(callback, handler);
         try {
-            mService.scheduleCsiStart(delaySeconds);
-            return true;
+            return mService.scheduleCsiStart(delaySeconds);
         } catch (RemoteException e) {
             Log.e(TAG, "scheduleCsiStart: " + e);
             return false;
@@ -473,13 +472,13 @@ public class QtiWifiManager {
         if (delaySeconds < 0) throw new IllegalArgumentException("duration must be non-negative");
         Log.v(TAG, "scheduleCsiStop: " + delaySeconds);
         try {
-            mService.scheduleCsiStop(delaySeconds);
+            boolean ok = mService.scheduleCsiStop(delaySeconds);
+            if (ok) unregisterCsiCallback(callback);
+            return ok;
         } catch (RemoteException e) {
             Log.e(TAG, "scheduleCsiStop: " + e);
             return false;
         }
-        unregisterCsiCallback(callback);
-        return true;
     }
 
     /**
@@ -527,8 +526,7 @@ public class QtiWifiManager {
         // Log configuration details
         Log.v(TAG, "setCsiConfiguration: " + config.toString());
         try {
-            mService.setCsiConfiguration(config);
-            return true;
+            return mService.setCsiConfiguration(config);
         } catch (RemoteException e) {
             Log.e(TAG, "setCsiConfiguration: " + e);
             return false;
@@ -599,8 +597,7 @@ public class QtiWifiManager {
     public boolean startCsi(CsiCallback callback, Handler handler) {
         registerCsiCallback(callback, handler);
         try {
-            mService.startCsi();
-            return true;
+            return mService.startCsi();
         } catch (RemoteException e) {
             Log.e(TAG, "startCsi: " + e);
             return false;
@@ -620,13 +617,13 @@ public class QtiWifiManager {
      */
     public boolean stopCsi(CsiCallback callback) {
         try {
-            mService.stopCsi();
+            boolean ok = mService.stopCsi();
+            if (ok) unregisterCsiCallback(callback);
+            return ok;
         } catch (RemoteException e) {
             Log.e(TAG, "stopCsi: " + e);
             return false;
         }
-        unregisterCsiCallback(callback);
-        return true;
     }
 
     /**

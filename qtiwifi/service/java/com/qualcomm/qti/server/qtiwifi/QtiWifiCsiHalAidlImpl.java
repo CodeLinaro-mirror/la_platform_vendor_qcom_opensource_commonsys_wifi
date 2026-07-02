@@ -8,8 +8,10 @@ package com.qualcomm.qti.server.qtiwifi;
 import vendor.qti.hardware.wifi.wificfr.IWificfr;
 import vendor.qti.hardware.wifi.wificfr.CaptureStatusCode;
 import vendor.qti.hardware.wifi.wificfr.CaptureStatus;
+import vendor.qti.hardware.wifi.wificfr.CsiCaptureConfig;
 import vendor.qti.hardware.wifi.wificfr.IWificfrDataCallback;
 import com.qualcomm.qti.qtiwifi.CsiCaptureState;
+import com.qualcomm.qti.qtiwifi.CsiConfiguration;
 import com.qualcomm.qti.qtiwifi.ICsiCallback;
 import android.os.IBinder;
 import android.os.IBinder.DeathRecipient;
@@ -242,6 +244,13 @@ public class QtiWifiCsiHalAidlImpl implements IQtiWifiCsiHal {
         synchronized (mLock) {
             mIWificfr = null;
         }
+        // Attempt to reconnect on a background thread once cfrtool restarts.
+        // waitForDeclaredService blocks until the service is available again.
+        mFileWriterService.submit(() -> {
+            Log.i(TAG, "wificfrServiceDiedHandler: waiting for IWificfr to restart...");
+            boolean reconnected = getWificfrInstance();
+            Log.i(TAG, "wificfrServiceDiedHandler: reconnect " + (reconnected ? "succeeded" : "failed"));
+        });
     }
 
     private void handleRemoteException(RemoteException e, String methodStr) {
@@ -359,21 +368,25 @@ public class QtiWifiCsiHalAidlImpl implements IQtiWifiCsiHal {
         mRegisteredCsiCallbacks.remove(callbackIdentifier);
     }
 
-    public void startCsi() {
+    public boolean startCsi() {
        final String methodStr = "startCsi";
        Log.i(TAG, "startCsi Called");
 
        try {
            if (!registerEventCallback()) {
                Log.e(TAG, "CFR tool is not running, make sure its running");
+               return false;
            } else {
                mIWificfr.csiCaptureStart();
                Log.i(TAG, "csiCaptureStart invoked through aidl client");
+               return true;
            }
        } catch (RemoteException e) {
            handleRemoteException(e, methodStr);
+           return false;
        } catch (ServiceSpecificException e) {
            handleServiceSpecificException(e, methodStr);
+           return false;
        }
     }
 
@@ -428,21 +441,93 @@ public class QtiWifiCsiHalAidlImpl implements IQtiWifiCsiHal {
         return result;
     }
 
-    public void stopCsi() {
+    public boolean stopCsi() {
        final String methodStr = "stopCsi";
        Log.i(TAG, "stopCsi Called");
 
        try {
            if (!unregisterEventCallback()) {
                Log.e(TAG, "CFR tool is not running, make sure its running");
+               return false;
            } else {
                mIWificfr.csiCaptureStop();
                Log.i(TAG, "csiCaptureStop invoked through aidl client");
+               return true;
            }
        } catch (RemoteException e) {
            handleRemoteException(e, methodStr);
+           return false;
        } catch (ServiceSpecificException e) {
            handleServiceSpecificException(e, methodStr);
+           return false;
        }
+    }
+
+    /**
+     * Returns the AIDL interface version reported by the cfrtool HAL binder.
+     * Returns -1 if the HAL is unavailable or the version cannot be queried.
+     */
+    public int getAidlVersion() {
+        synchronized (mLock) {
+            if (mIWificfr == null) {
+                Log.e(TAG, "getAidlVersion: IWificfr is null");
+                return -1;
+            }
+            try {
+                return mIWificfr.getInterfaceVersion();
+            } catch (RemoteException e) {
+                Log.e(TAG, "getAidlVersion: RemoteException - " + e);
+                return -1;
+            }
+        }
+    }
+
+    /**
+     * Sends a CSI_MONITORING sub-command string to cfrtool via the AIDL v3
+     * {@code csiMonitoringCommand()} HAL method.
+     *
+     * <p>Per the IWificfr AIDL contract:
+     * <ul>
+     *   <li>{@code "config ..."} — callback must be null; cfrtool stores config only.</li>
+     *   <li>{@code "control start N"} — callback must not be null; cfrtool registers
+     *       it as the active data handler and starts capture.</li>
+     *   <li>{@code "control stop N"} — callback must be null; cfrtool stops capture.</li>
+     * </ul>
+     *
+     * @param vendorConfigString Sub-command string without the {@code "CSI_MONITORING "} prefix.
+     * @return true on success, false otherwise.
+     */
+    public boolean sendCsiMonitoringCommand(String vendorConfigString) {
+        final String methodStr = "sendCsiMonitoringCommand";
+        Log.i(TAG, methodStr + ": " + vendorConfigString);
+
+        synchronized (mLock) {
+            if (!checkWifiCfrAndLogFailure(methodStr)) return false;
+            try {
+                CsiCaptureConfig config = new CsiCaptureConfig();
+                config.vendorConfigString = vendorConfigString;
+
+                // Pass the registered data callback only for "control start" commands,
+                // as required by the IWificfr AIDL contract. For "config" and
+                // "control stop" the callback parameter must be null.
+                IWificfrDataCallback halCallback =
+                        vendorConfigString.startsWith("control start")
+                        ? mIWificfrDataCallback : null;
+
+                // Use the explicit interface name "wlan0" rather than an empty string.
+                // The @utf8InCpp ifaceName parameter is read by the native NDK stub;
+                // passing "" causes a misaligned read of the subsequent CsiCaptureConfig
+                // parcelable in the native layer, resulting in a SIGBUS crash.
+                CaptureStatus status = mIWificfr.csiMonitoringCommand(
+                        "wlan0", config, halCallback);
+                return checkStatusAndLogFailure(status, methodStr);
+            } catch (RemoteException e) {
+                handleRemoteException(e, methodStr);
+                return false;
+            } catch (ServiceSpecificException e) {
+                handleServiceSpecificException(e, methodStr);
+                return false;
+            }
+        }
     }
 }

@@ -453,65 +453,129 @@ public final class QtiWifiServiceImpl extends IQtiWifiManager.Stub {
      * see {@link com.qualcomm.qti.qtiwifi.QtiWifiManager#startCsi}
      */
     @Override
-    public void startCsi() {
+    public boolean startCsi() {
         enforceQtiWifiPermission();
         enforceChangePermission();
         Log.i(TAG, "startCsi");
-        mQtiWifiThreadRunner.run(() -> mQtiWifiCsiHal.startCsi());
-        mQtiWifiThreadRunner.run(() -> mQtiSupplicantStaIfaceHal.doDriverCmd(
-                                "CSI start 0"));
+        boolean ok = mQtiWifiThreadRunner.call(() -> mQtiWifiCsiHal.startCsi(), false);
+        if (ok) {
+            mQtiWifiThreadRunner.run(() -> mQtiSupplicantStaIfaceHal.doDriverCmd(
+                                    "CSI start 0"));
+        }
+        return ok;
     }
 
     /**
      * see {@link com.qualcomm.qti.qtiwifi.QtiWifiManager#stopCsi}
      */
     @Override
-    public void stopCsi() {
+    public boolean stopCsi() {
         enforceQtiWifiPermission();
         enforceChangePermission();
         Log.i(TAG, "stopCsi");
         mQtiWifiThreadRunner.run(() -> mQtiSupplicantStaIfaceHal.doDriverCmd(
                                 "CSI stop"));
-        mQtiWifiThreadRunner.run(() -> mQtiWifiCsiHal.stopCsi());
+        return mQtiWifiThreadRunner.call(() -> mQtiWifiCsiHal.stopCsi(), false);
     }
 
     /**
      * see {@link com.qualcomm.qti.qtiwifi.QtiWifiManager#scheduleCsiStart}
+     *
+     * <p>Routing logic (requirement 2):
+     * <ul>
+     *   <li>If cfrtool AIDL version >= 3: send "control start" via
+     *       {@code csiMonitoringCommand()} only — it handles callback registration
+     *       and capture start internally. Do NOT call {@code startCsi()} first.</li>
+     *   <li>Otherwise: call {@code startCsi()} (registerEventCallback +
+     *       csiCaptureStart) then send the wpa_supplicant driver command.</li>
+     * </ul>
      */
     @Override
-    public void scheduleCsiStart(int delaySeconds) {
+    public boolean scheduleCsiStart(int delaySeconds) {
         enforceQtiWifiPermission();
         enforceChangePermission();
         Log.i(TAG, "scheduleCsiStart: " + delaySeconds);
-        mQtiWifiThreadRunner.run(() -> mQtiWifiCsiHal.startCsi());
-        String command = "CSI_MONITORING control start " + delaySeconds;
-        mQtiWifiThreadRunner.run(() -> mQtiSupplicantStaIfaceHal.doDriverCmd(command));
+        if (mQtiWifiCsiHal.isCsiMonitoringViaCfrToolSupported()) {
+            Log.i(TAG, "scheduleCsiStart: routing through cfrtool (AIDL v"
+                    + mQtiWifiCsiHal.getAidlVersion() + ")");
+            String cmd = "control start " + delaySeconds;
+            return mQtiWifiThreadRunner.call(() ->
+                    mQtiWifiCsiHal.sendCsiMonitoringCommand(cmd), false);
+        } else {
+            Log.i(TAG, "scheduleCsiStart: routing through wpa_supplicant");
+            boolean ok = mQtiWifiThreadRunner.call(() -> mQtiWifiCsiHal.startCsi(), false);
+            if (ok) {
+                String command = "CSI_MONITORING control start " + delaySeconds;
+                mQtiWifiThreadRunner.run(() -> mQtiSupplicantStaIfaceHal.doDriverCmd(command));
+            }
+            return ok;
+        }
     }
 
     /**
      * see {@link com.qualcomm.qti.qtiwifi.QtiWifiManager#scheduleCsiStop}
+     *
+     * <p>Routing logic (requirement 2):
+     * <ul>
+     *   <li>If cfrtool AIDL version >= 3: send "control stop" via
+     *       {@code csiMonitoringCommand()} only — it handles callback unregistration
+     *       and capture stop internally. Do NOT call {@code stopCsi()} after.</li>
+     *   <li>Otherwise: send the wpa_supplicant driver command then call
+     *       {@code stopCsi()} (unregisterEventCallback + csiCaptureStop).</li>
+     * </ul>
      */
     @Override
-    public void scheduleCsiStop(int delaySeconds) {
+    public boolean scheduleCsiStop(int delaySeconds) {
         enforceQtiWifiPermission();
         enforceChangePermission();
         Log.i(TAG, "scheduleCsiStop: " + delaySeconds);
-        String command = "CSI_MONITORING control stop " + delaySeconds;
-        mQtiWifiThreadRunner.run(() -> mQtiSupplicantStaIfaceHal.doDriverCmd(command));
-        mQtiWifiThreadRunner.run(() -> mQtiWifiCsiHal.stopCsi());
+        if (mQtiWifiCsiHal.isCsiMonitoringViaCfrToolSupported()) {
+            Log.i(TAG, "scheduleCsiStop: routing through cfrtool (AIDL v"
+                    + mQtiWifiCsiHal.getAidlVersion() + ")");
+            String cmd = "control stop " + delaySeconds;
+            return mQtiWifiThreadRunner.call(() ->
+                    mQtiWifiCsiHal.sendCsiMonitoringCommand(cmd), false);
+        } else {
+            Log.i(TAG, "scheduleCsiStop: routing through wpa_supplicant");
+            String command = "CSI_MONITORING control stop " + delaySeconds;
+            mQtiWifiThreadRunner.run(() -> mQtiSupplicantStaIfaceHal.doDriverCmd(command));
+            return mQtiWifiThreadRunner.call(() -> mQtiWifiCsiHal.stopCsi(), false);
+        }
     }
 
     /**
      * see {@link com.qualcomm.qti.qtiwifi.QtiWifiManager#setCsiConfiguration}
+     *
+     * <p>Routing logic (requirement 2):
+     * <ul>
+     *   <li>If cfrtool AIDL version >= 3: send "config ..." via
+     *       {@code csiMonitoringCommand()} on the cfrtool HAL.</li>
+     *   <li>Otherwise: fall back to wpa_supplicant driver command.</li>
+     * </ul>
      */
     @Override
-    public void setCsiConfiguration(CsiConfiguration config) {
+    public boolean setCsiConfiguration(CsiConfiguration config) {
         enforceQtiWifiPermission();
         enforceChangePermission();
         Log.i(TAG, "setCsiConfiguration: " + config.toString());
         mLastCsiConfiguration = config;
-        mQtiWifiThreadRunner.run(() -> mQtiSupplicantStaIfaceHal.doDriverCmd(
-                                config.getDriverCommand()));
+        if (mQtiWifiCsiHal.isCsiMonitoringViaCfrToolSupported()) {
+            Log.i(TAG, "setCsiConfiguration: routing through cfrtool (AIDL v"
+                    + mQtiWifiCsiHal.getAidlVersion() + ")");
+            // Strip the "CSI_MONITORING " prefix — cfrtool expects only the
+            // sub-command portion: "config <mode> <chanspec> ..."
+            String driverCmd = config.getDriverCommand();
+            String vendorConfigString = driverCmd.startsWith("CSI_MONITORING ")
+                    ? driverCmd.substring("CSI_MONITORING ".length())
+                    : driverCmd;
+            return mQtiWifiThreadRunner.call(() ->
+                    mQtiWifiCsiHal.sendCsiMonitoringCommand(vendorConfigString), false);
+        } else {
+            Log.i(TAG, "setCsiConfiguration: routing through wpa_supplicant");
+            String reply = mQtiWifiThreadRunner.call(() ->
+                    mQtiSupplicantStaIfaceHal.doDriverCmd(config.getDriverCommand()), null);
+            return reply != null && reply.contains("OK");
+        }
     }
 
     /**
