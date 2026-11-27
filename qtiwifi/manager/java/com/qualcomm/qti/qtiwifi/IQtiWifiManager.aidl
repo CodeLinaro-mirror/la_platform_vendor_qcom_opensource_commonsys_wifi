@@ -8,13 +8,14 @@ import com.qualcomm.qti.qtiwifi.ThermalData;
 import com.qualcomm.qti.qtiwifi.IVendorEventCallback;
 import com.qualcomm.qti.qtiwifi.IQtiInterfaceCallback;
 import com.qualcomm.qti.qtiwifi.CsiConfiguration;
+import com.qualcomm.qti.qtiwifi.CsiCaptureState;
 
 interface IQtiWifiManager
 {
-    void startCsi();
-    void stopCsi();
-    void scheduleCsiStart(int duration);
-    void scheduleCsiStop(int duration);
+    boolean startCsi();
+    boolean stopCsi();
+    boolean scheduleCsiStart(int duration);
+    boolean scheduleCsiStop(int duration);
     void registerCsiCallback(in IBinder binder, in ICsiCallback callback, int callbackIdentifier);
     void unregisterCsiCallback(int callbackIdentifier);
     List<String> getAvailableInterfaces();
@@ -26,7 +27,8 @@ interface IQtiWifiManager
     String getStatsBssInfo(in byte[] MacAddress);
     void registerCallback(in IBinder binder, in IQtiInterfaceCallback cb, int callbackIdentifier);
     void unregisterCallback(int callbackIdentifier);
-    void setCsiConfiguration(in CsiConfiguration config);
+    boolean setCsiConfiguration(in CsiConfiguration config);
     CsiConfiguration getCsiConfiguration();
+    CsiCaptureState queryCsiCaptureState();
 
 }

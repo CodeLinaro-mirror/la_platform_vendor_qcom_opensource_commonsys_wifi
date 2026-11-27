@@ -437,8 +437,7 @@ public class QtiWifiManager {
         Log.v(TAG, "scheduleCsiStart: " + delaySeconds);
         registerCsiCallback(callback, handler);
         try {
-            mService.scheduleCsiStart(delaySeconds);
-            return true;
+            return mService.scheduleCsiStart(delaySeconds);
         } catch (RemoteException e) {
             Log.e(TAG, "scheduleCsiStart: " + e);
             return false;
@@ -473,13 +472,13 @@ public class QtiWifiManager {
         if (delaySeconds < 0) throw new IllegalArgumentException("duration must be non-negative");
         Log.v(TAG, "scheduleCsiStop: " + delaySeconds);
         try {
-            mService.scheduleCsiStop(delaySeconds);
+            boolean ok = mService.scheduleCsiStop(delaySeconds);
+            if (ok) unregisterCsiCallback(callback);
+            return ok;
         } catch (RemoteException e) {
             Log.e(TAG, "scheduleCsiStop: " + e);
             return false;
         }
-        unregisterCsiCallback(callback);
-        return true;
     }
 
     /**
@@ -527,8 +526,7 @@ public class QtiWifiManager {
         // Log configuration details
         Log.v(TAG, "setCsiConfiguration: " + config.toString());
         try {
-            mService.setCsiConfiguration(config);
-            return true;
+            return mService.setCsiConfiguration(config);
         } catch (RemoteException e) {
             Log.e(TAG, "setCsiConfiguration: " + e);
             return false;
@@ -564,6 +562,24 @@ public class QtiWifiManager {
     }
 
     /**
+     * Synchronously queries the current CSI capture state.
+     *
+     * @return A {@link CsiCaptureState} snapshot with {@code state} set to one
+     *         of the {@code STATE_*} constants.  Returns a {@link CsiCaptureState}
+     *         with {@link CsiCaptureState#STATE_UNKNOWN} if the qtiwifi service
+     *         is unavailable.  Never null.
+     */
+    public CsiCaptureState queryCsiCaptureState() {
+        Log.v(TAG, "queryCsiCaptureState");
+        try {
+            return mService.queryCsiCaptureState();
+        } catch (RemoteException e) {
+            Log.e(TAG, "queryCsiCaptureState: " + e);
+            return new CsiCaptureState();   // STATE_UNKNOWN — never null
+        }
+    }
+
+    /**
      * API to register for CSI callbacks and start CSI data collection.
      * CsiCallback is used by caller to receive updates about CSI events.
      * Optional Handler to be used for callbacks.
@@ -581,8 +597,7 @@ public class QtiWifiManager {
     public boolean startCsi(CsiCallback callback, Handler handler) {
         registerCsiCallback(callback, handler);
         try {
-            mService.startCsi();
-            return true;
+            return mService.startCsi();
         } catch (RemoteException e) {
             Log.e(TAG, "startCsi: " + e);
             return false;
@@ -602,13 +617,13 @@ public class QtiWifiManager {
      */
     public boolean stopCsi(CsiCallback callback) {
         try {
-            mService.stopCsi();
+            boolean ok = mService.stopCsi();
+            if (ok) unregisterCsiCallback(callback);
+            return ok;
         } catch (RemoteException e) {
             Log.e(TAG, "stopCsi: " + e);
             return false;
         }
-        unregisterCsiCallback(callback);
-        return true;
     }
 
     /**

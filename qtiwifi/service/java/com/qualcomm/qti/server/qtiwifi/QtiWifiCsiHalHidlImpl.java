@@ -40,6 +40,7 @@ import vendor.qti.hardware.wifi.wificfr.V1_0.IWificfrDataCallback;
 import vendor.qti.hardware.wifi.wificfr.V1_0.CaptureStatus;
 import vendor.qti.hardware.wifi.wificfr.V1_0.CaptureStatusCode;
 
+import com.qualcomm.qti.qtiwifi.CsiCaptureState;
 import com.qualcomm.qti.qtiwifi.ICsiCallback;
 
 public class QtiWifiCsiHalHidlImpl implements IQtiWifiCsiHal {
@@ -495,36 +496,64 @@ public class QtiWifiCsiHalHidlImpl implements IQtiWifiCsiHal {
         mRegisteredCsiCallbacks.remove(callbackIdentifier);
     }
 
-    public void startCsi() {
+    public boolean startCsi() {
        Log.i(TAG, "startCsi Called");
        final String methodStr = "startCsi";
        try {
            if (!registerEventCallback()) {
                Log.e(TAG, "CFR tool is not running, make sure its running");
+               return false;
            } else {
                mIWifiCfr.csiCaptureStart();
                Log.i(TAG, "csiCaptureStart invoked through hidl client");
+               return true;
            }
        } catch (RemoteException e) {
            handleRemoteException(e, methodStr);
-           return;
+           return false;
        }
     }
 
-    public void stopCsi() {
+    public CsiCaptureState queryCsiCaptureState() {
+        Log.w(TAG, "queryCsiCaptureState not supported in HIDL");
+        CsiCaptureState result = new CsiCaptureState();
+        result.state = CsiCaptureState.STATE_UNKNOWN;
+        return result;
+    }
+
+    public boolean stopCsi() {
        Log.i(TAG, "stopCsi Called");
        final String methodStr = "stopCsi";
        try {
            if (!unregisterEventCallback()) {
                Log.e(TAG, "CFR tool is not running, make sure its running");
+               return false;
            } else {
                mIWifiCfr.csiCaptureStop();
                Log.i(TAG, "csiCaptureStop invoked through hidl client");
+               return true;
            }
        } catch (RemoteException e) {
            handleRemoteException(e, methodStr);
-           return;
+           return false;
        }
+    }
+
+    /**
+     * HIDL does not support AIDL versioning — always returns -1.
+     */
+    public int getAidlVersion() {
+        Log.w(TAG, "getAidlVersion: not supported in HIDL, returning -1");
+        return -1;
+    }
+
+    /**
+     * HIDL does not support csiMonitoringCommand — always returns false.
+     * Callers should fall back to wpa_supplicant for this operation.
+     */
+    public boolean sendCsiMonitoringCommand(String vendorConfigString) {
+        Log.w(TAG, "sendCsiMonitoringCommand: not supported in HIDL");
+        return false;
     }
 
 }
